@@ -56,7 +56,9 @@ function eyes() {
     // Words only a screen reader gets are marked: a sighted participant cannot read them.
     return /[\p{L}\p{N}]/u.test(shown) ? { name: shown.slice(0, 80), hidden: false } : { name: (clean(e.getAttribute('aria-label')) || by || clean(e.placeholder) || clean(e.title) || shown).slice(0, 80), hidden: !(clean(e.placeholder) && !e.value) };
   }
-  const value = (e) => e.type === 'password' ? (e.value ? '(filled)' : '') : e.type === 'checkbox' || e.type === 'radio' ? (e.checked ? 'on' : 'off') : e.tagName === 'SELECT' ? clean((e.selectedOptions[0] || {}).textContent) : 'value' in e && e.tagName !== 'BUTTON' ? String(e.value).slice(0, 80) : (e.getAttribute('aria-checked') || e.getAttribute('aria-selected') || e.getAttribute('aria-pressed') || '');
+  /** Passwords, card details and one-time codes: never printed and never written to the log. */
+  const secret = (e) => e.type === 'password' || /password|one-time-code|cc-/.test(e.getAttribute('autocomplete') || '');
+  const value = (e) => secret(e) ? (e.value ? '(filled)' : '') : e.type === 'checkbox' || e.type === 'radio' ? (e.checked ? 'on' : 'off') : e.tagName === 'SELECT' ? clean((e.selectedOptions[0] || {}).textContent) : 'value' in e && e.tagName !== 'BUTTON' ? String(e.value).slice(0, 80) : (e.getAttribute('aria-checked') || e.getAttribute('aria-selected') || e.getAttribute('aria-pressed') || '');
   function over(e, x, y) {
     const h = document.elementFromPoint(x, y);
     if (!h || h === e || e.contains(h) || h.contains(e) || (h.closest('label') && h.closest('label').control === e)) return '';
@@ -78,7 +80,7 @@ function eyes() {
       const nm = name(e);
       if (buried(e, r)) { under.push({ name: nm.name, by: over(e, x, y) }); continue; }
       found.push(e);
-      controls.push({ kind: kind(e), name: nm.name, wordless: nm.hidden, value: value(e), off: !!e.disabled || e.getAttribute('aria-disabled') === 'true', covered: over(e, x, y), x: Math.round(x), y: Math.round(y), w: Math.round(r.width), h: Math.round(r.height) });
+      controls.push({ kind: kind(e), name: nm.name, wordless: nm.hidden, value: value(e), secret: secret(e), off: !!e.disabled || e.getAttribute('aria-disabled') === 'true', covered: over(e, x, y), x: Math.round(x), y: Math.round(y), w: Math.round(r.width), h: Math.round(r.height) });
     }
     const text = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -92,8 +94,10 @@ function eyes() {
       text.push(t);
     }
     const s = document.scrollingElement;
+    // Embedded frames and closed-off components are drawn on screen but cannot be read from here: say so, or they look like something missing.
+    const blind = [...document.querySelectorAll('*')].filter((n) => (/^I?FRAME$/.test(n.tagName) || (n.shadowRoot && n.shadowRoot.querySelector(ALL))) && seen(n) && inside(n.getBoundingClientRect().left + 5, n.getBoundingClientRect().top + 5)).length;
     const panel = [...document.querySelectorAll('body *')].some((n) => n.scrollHeight > n.clientHeight + 8 && n.clientHeight > 80 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && seen(n) && n.scrollTop + n.clientHeight < n.scrollHeight - 8);
-    return { url: location.href, title: document.title, controls, under, text, above: s.scrollTop > 4, below: s.scrollTop + innerHeight < s.scrollHeight - 4, panel };
+    return { url: location.href, title: document.title, controls, under, text, blind, above: s.scrollTop > 4, below: s.scrollTop + innerHeight < s.scrollHeight - 4, panel };
   }
   function point(i) {
     const e = found[i];
@@ -179,9 +183,9 @@ async function serve() {
     async look() {
       if (dialog) return `A ${dialog.type()} is open: "${dialog.message()}" (accept or dismiss)`;
       last = await see();
-      const n = write({ act: 'look', url: last.url, shot: `step-${step + 1}.png`, buried: last.under, small: touch ? last.controls.filter((c) => c.w < 24 || c.h < 24).map((c) => c.name) : [], wordless: last.controls.filter((c) => c.wordless).map((c) => c.name || c.kind) });
+      const n = write({ act: 'look', url: last.url, shot: `step-${step + 1}.png`, buried: last.under, blind: last.blind, small: touch ? last.controls.filter((c) => c.w < 24 || c.h < 24).map((c) => c.name) : [], wordless: last.controls.filter((c) => c.wordless).map((c) => c.name || c.kind) });
       await page.screenshot({ path: join(OUT, `step-${n}.png`) });
-      return [`step ${n}: ${last.title} (${join(OUT, `step-${n}.png`)})`, 'READS: ' + last.text.join(' | '), 'CONTROLS:', ...last.controls.map((c, i) => `${i + 1}. ${c.kind} ${called(c)}${c.value ? ` = ${c.value}` : ''}${c.off ? ' (greyed out)' : ''}${c.covered ? ` (under "${c.covered}")` : ''}`), last.above ? 'There is more above.' : '', last.below ? 'There is more below.' : '', last.panel ? 'A panel on this screen scrolls further down.' : ''].filter(Boolean).join('\n');
+      return [`step ${n}: ${last.title} (${join(OUT, `step-${n}.png`)})`, 'READS: ' + last.text.join(' | '), 'CONTROLS:', ...last.controls.map((c, i) => `${i + 1}. ${c.kind} ${called(c)}${c.value ? ` = ${c.value}` : ''}${c.off ? ' (greyed out)' : ''}${c.covered ? ` (under "${c.covered}")` : ''}`), last.above ? 'There is more above.' : '', last.below ? 'There is more below.' : '', last.blind ? `${last.blind} part(s) of this screen cannot be read here (an embedded frame or component). Check the screenshot, and do not report what is in them as missing.` : '', last.panel ? 'A panel on this screen scrolls further down.' : ''].filter(Boolean).join('\n');
     },
     async tap(ref) { const t = await target(ref); return act('tap', () => press(t.at), t.extra, t.shown); },
     async type(ref, text) {
@@ -190,7 +194,7 @@ async function serve() {
         await press(t.at);
         if (t.at.menu) { await page.keyboard.type(text, { delay: 20 }); await page.keyboard.press('Enter'); return; }
         await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(text, { delay: 20 });
-      }, { ...t.extra, text: t.c.value === '(filled)' || /password/i.test(t.c.name) ? '(hidden)' : text }, t.shown);
+      }, { ...t.extra, text: t.c.secret || /pass(word|code)|\bpin\b|secret|token|api key|card number|cvc|cvv|security code/i.test(t.c.name) ? '(hidden)' : text }, t.shown);
     },
     async drag(ref, way, far) {
       const t = await target(ref), n = Number(far), [dx, dy] = { left: [-n, 0], right: [n, 0], up: [0, -n], down: [0, n] }[way] || [];

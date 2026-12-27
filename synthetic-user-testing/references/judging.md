@@ -8,6 +8,7 @@ A finding is something that happened at a numbered step. If it cannot be pointed
 |---|---|
 | `changed: false` on a press | A dead control, or one whose response cannot be seen |
 | `buried` on a look | A control entirely hidden under something else. The participant is not told, because a person would not know. If they then get stuck, this is why |
+| `blind` on a look | An embedded frame or component, such as a payment form, that the tool cannot read or press. A goal that ends here is not covered, not failed |
 | `covered` on a press | Something is lying over the control at this screen size |
 | `done` with `finished: false` | The most serious kind: the person leaves believing it worked |
 | The same place visited twice in one goal | They could not tell where they were |
