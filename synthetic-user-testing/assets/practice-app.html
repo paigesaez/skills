@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tool shed</title>
+<!-- An invented app for practice. Faults are planted on purpose; look for them by testing, not by reading this file. -->
+<style>
+body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#1d2421;background:#f6f4ee}
+header{display:flex;align-items:center;gap:1rem;padding:1rem;border-bottom:1px solid #c9c6ba}
+h1{font-size:1.25rem;margin:0;flex:1}main{max-width:40rem;margin:auto;padding:1rem 1rem 1rem}
+button,select{font:inherit;min-height:44px;padding:0 1rem;border:1px solid #1d2421;background:#fff;border-radius:4px}
+li{display:flex;align-items:center;gap:1rem;padding:.75rem 0;border-bottom:1px solid #dcd9ce}li span{flex:1}ul{list-style:none;padding:0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#22312b;color:#fff;padding:1rem}
+@media(max-width:600px){.bar{height:150px}#confirm{position:fixed;left:1rem;right:1rem;bottom:20px}}
+</style></head><body>
+<header><h1>Tool shed</h1><button id="mine" aria-label="My reservations">&#9776;</button></header><main id="m"></main>
+<div class="bar" id="bar">Shed hours are changing in spring. <button id="ok">Got it</button></div>
+<script>
+const TOOLS=['Cordless drill','Hand sander','Pipe wrench'];let held=[],pick=null,day='Friday';const m=document.getElementById('m');
+const go=(h)=>{m.innerHTML=h};
+function home(){go('<h2>Tools</h2><ul>'+TOOLS.map((t,i)=>`<li><span>${t}</span><button data-t="${i}">Hold</button></li>`).join('')+'</ul>');m.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{pick=TOOLS[b.dataset.t];day='Friday';form()})}
+function form(){go(`<h2>${pick}</h2><p><label for="d">Pickup day</label> <select id="d"><option>Friday</option><option>Saturday</option><option>Sunday</option></select></p><p><button id="confirm">Confirm hold</button></p>`);
+document.getElementById('confirm').onclick=()=>{held.push({t:pick,d:day});go(`<h2>All set</h2><p>Your hold is in.</p><p><button id="home">Back to tools</button></p>`);document.getElementById('home').onclick=home}}
+function mine(){go('<h2>Your holds</h2>'+(held.length?'<ul>'+held.map((h,i)=>`<li><span>${h.t}, ${h.d}</span><button data-x="${i}">Release</button></li>`).join('')+'</ul>':'<p>Nothing on hold.</p>')+'<p><button id="home">Back to tools</button></p>');m.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{held.splice(b.dataset.x,1);mine()});document.getElementById('home').onclick=home}
+document.getElementById('mine').onclick=mine;document.getElementById('ok').onclick=()=>document.getElementById('bar').remove();home();
+</script></body></html>
